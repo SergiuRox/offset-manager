@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ro"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Offset Manager · Acces echipă</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui;color:#122f40;background:#edf3f4}main{min-height:100svh;display:grid;place-items:center;padding:18px}article{width:min(100%,410px);background:white;box-shadow:0 12px 45px #16324215;border-radius:20px;overflow:hidden}header{background:#102e41;color:white;padding:28px}h1{margin:8px 0 0;font-size:30px;letter-spacing:-1px}small{color:#97e2cd;letter-spacing:2px}.ink{display:flex;gap:4px;margin-bottom:20px}.ink i{height:6px;width:32px;background:#36c3df;border-radius:3px}i:nth-child(2){background:#f1649b}i:nth-child(3){background:#f5ce53}i:nth-child(4){background:#889ca6}form{padding:26px}label{display:block;font-weight:600;margin-bottom:16px}input,button{font:inherit;border-radius:9px;padding:12px;width:100%}input{border:1px solid #b8cbd2;margin-top:5px}button{background:#087567;border:none;color:white;font-weight:600;cursor:pointer}button:disabled{background:#607987;cursor:default}p{color:#496477;font-size:14px;margin:12px 0 0}nav{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#102e41;color:white}nav button{width:auto;padding:6px 12px}iframe{width:100%;height:calc(100svh - 55px);display:block;border:0}[hidden]{display:none!important}
+</style></head>
+<body><main id="login"><article><header><div class="ink"><i></i><i></i><i></i><i></i></div><small>PRODUCȚIE OFFSET</small><h1>Offset Manager</h1></header>
+<form id="access"><fieldset disabled style="border:0;margin:0;padding:0">
+<label>Utilizator<input name="username" autocomplete="username" placeholder="Prenume" required maxlength="64"></label>
+<label>Parolă<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<label hidden id="change">Parolă nouă<input name="newpass" type="password" autocomplete="new-password" minlength="15" maxlength="128"></label>
+<button>Autentificare</button></fieldset>
+<p role="status">Accesul echipei este în curs de configurare. Autentificarea nu este încă disponibilă.</p></form></article></main>
+<div hidden id="app"><nav><b>Offset Manager</b><button id="logout">Deconectare</button></nav>
+<iframe title="Performanță offset" sandbox="allow-scripts"></iframe></div>
+<script>
+'use strict';
+const endpoint='';
+const form=document.querySelector('form'),fields=form.querySelector('fieldset'),statusBox=form.querySelector('p'),frame=document.querySelector('iframe');
+if(/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/offset-access$/.test(endpoint)){
+ fields.disabled=false;statusBox.textContent='Folosește contul primit de la administrator.';
+}
+let timer;
+function logout(){clearTimeout(timer);frame.removeAttribute('srcdoc');location.reload()}
+document.querySelector('#logout').onclick=logout;
+form.onsubmit=async event=>{
+ event.preventDefault();if(!endpoint||fields.disabled)return;
+ const payload=Object.fromEntries(new FormData(form));fields.disabled=true;
+ statusBox.textContent='Se verifică accesul…';
+ try{
+ const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',credentials:'omit',redirect:'error'});
+ if(!response.ok)throw Error();
+ const result=await response.json();
+ if(result.mustChange){document.querySelector('#change').hidden=false;form.elements.newpass.required=true;statusBox.textContent='Alege o parolă personală de minimum 15 caractere și repetă parola temporară.';return}
+ if(typeof result.html!=='string'||!result.html)throw Error();
+ frame.srcdoc=result.html;document.querySelector('#login').hidden=true;document.querySelector('#app').hidden=false;
+ timer=setTimeout(logout,1800000);
+ }catch{statusBox.textContent='Conectarea nu a reușit. Verifică datele de acces sau contactează administratorul.'}
+ finally{form.elements.password.value='';form.elements.newpass.value='';fields.disabled=false}
+};
+window.addEventListener('pagehide',()=>{frame.removeAttribute('srcdoc');form.reset()});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+</script></body></html>
