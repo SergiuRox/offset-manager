@@ -6,41 +6,96 @@
 <title>Offset Manager · Acces echipă</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui;color:#122f40;background:#edf3f4}main{min-height:100svh;display:grid;place-items:center;padding:18px}article{width:min(100%,410px);background:white;box-shadow:0 12px 45px #16324215;border-radius:20px;overflow:hidden}header{background:#102e41;color:white;padding:28px}h1{margin:8px 0 0;font-size:30px;letter-spacing:-1px}small{color:#97e2cd;letter-spacing:2px}.ink{display:flex;gap:4px;margin-bottom:20px}.ink i{height:6px;width:32px;background:#36c3df;border-radius:3px}i:nth-child(2){background:#f1649b}i:nth-child(3){background:#f5ce53}i:nth-child(4){background:#889ca6}form{padding:26px}label{display:block;font-weight:600;margin-bottom:16px}input,button{font:inherit;border-radius:9px;padding:12px;width:100%}input{border:1px solid #b8cbd2;margin-top:5px}button{background:#087567;border:none;color:white;font-weight:600;cursor:pointer}button:disabled{background:#607987;cursor:default}p{color:#496477;font-size:14px;margin:12px 0 0}nav{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#102e41;color:white}nav button{width:auto;padding:6px 12px}iframe{width:100%;height:calc(100svh - 55px);display:block;border:0}[hidden]{display:none!important}
-</style></head>
+details{background:white;padding:12px 20px}summary{cursor:pointer;font-weight:bold}details form{padding:10px 0;max-width:500px}details button{margin:5px 0}#notice{padding:8px 16px}nav{gap:10px}</style></head>
 <body><main id="login"><article><header><div class="ink"><i></i><i></i><i></i><i></i></div><small>PRODUCȚIE OFFSET</small><h1>Offset Manager</h1></header>
-<form id="access"><fieldset disabled style="border:0;margin:0;padding:0">
+<form id="access"><fieldset style="border:0;margin:0;padding:0">
 <label>Utilizator<input name="username" autocomplete="username" placeholder="Prenume" required maxlength="64"></label>
 <label>Parolă<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>
 <label hidden id="change">Parolă nouă<input name="newpass" type="password" autocomplete="new-password" minlength="15" maxlength="128"></label>
 <button>Autentificare</button></fieldset>
-<p role="status">Accesul echipei este în curs de configurare. Autentificarea nu este încă disponibilă.</p></form></article></main>
+<p role="status">Folosește contul primit de la administrator.</p></form></article></main>
 <div hidden id="app"><nav><b>Offset Manager</b><button id="logout">Deconectare</button></nav>
-<iframe title="Performanță offset" sandbox="allow-scripts"></iframe></div>
+<details hidden id="admin"><summary>Administrare</summary>
+<form id="upload"><label>Raport HTML pentru echipă (max. 8 MB)<input type="file" accept=".html,.htm" required></label><button>Înlocuiește raportul</button></form>
+<form id="team" autocomplete="off"><label>Utilizator<input name="member" required pattern="[a-zA-Z0-9._\-]{2,64}"></label>
+<label>Parolă temporară pentru cont nou<input type="password" name="temporary" autocomplete="new-password" maxlength="72"></label>
+<button value="create">Creează cont de tipograf</button><button value="off">Suspendă accesul</button><button value="on">Reactivează accesul</button></form>
+<p id="info" role="status"></p></details><p id="notice" role="status"></p>
+<iframe hidden title="Performanță offset" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></div>
 <script>
 'use strict';
-const endpoint='';
-const form=document.querySelector('form'),fields=form.querySelector('fieldset'),statusBox=form.querySelector('p'),frame=document.querySelector('iframe');
-if(/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/offset-access$/.test(endpoint)){
- fields.disabled=false;statusBox.textContent='Folosește contul primit de la administrator.';
+const endpoint='https://fmphbujcplatqrircomj.supabase.co/functions/v1/offset-access';
+const $=s=>document.querySelector(s), form=$('#access'), fields=$('fieldset'), statusBox=$('#access p'), frame=$('iframe');
+let token='',timer,poll,epoch=0;
+function clearView(){
+ epoch++;clearTimeout(timer);clearInterval(poll);
+ token='';frame.hidden=true;frame.removeAttribute('srcdoc');
+ $('#admin').hidden=true;$('#admin').open=false;$('#app').hidden=true;$('#login').hidden=false;
+ $('#notice').textContent=$('#info').textContent='';
+ $('#change').hidden=true;form.elements.newpass.required=false;
+ document.querySelectorAll('form').forEach(f=>f.reset());
 }
-let timer;
-function logout(){clearTimeout(timer);frame.removeAttribute('srcdoc');location.reload()}
-document.querySelector('#logout').onclick=logout;
-form.onsubmit=async event=>{
- event.preventDefault();if(!endpoint||fields.disabled)return;
+async function api(action,payload={}){
+ const current=epoch, headers={'Content-Type':'application/json',apikey:'sb_publishable_OthQJcTZkLoADxM6nYmntA_0ZUXe_6Q'};
+ if(token)headers.Authorization='Bearer '+token;
+ const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action,...payload}),credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+ const result=await r.json();
+ if(current!==epoch)throw Error();
+ if(!r.ok){if(r.status===401&&token)logout();throw Error()}
+ return result;
+}
+function logout(){
+ if(token)api('logout').catch(()=>{});
+ clearView();location.hash='login';statusBox.textContent='Sesiune încheiată. Autentifică-te din nou.';
+}
+async function report(){
+ const data=await api('report');
+ $('#admin').hidden=!data.admin;
+ $('#notice').hidden=!!data.html;
+ $('#notice').textContent=data.html?'':'Nu a fost încă încărcat niciun raport.';
+ frame.hidden=!data.html;
+ if(data.html)frame.srcdoc=data.html;
+ $('#login').hidden=true;$('#app').hidden=false;location.hash='raport';
+}
+$('#logout').onclick=logout;
+form.onsubmit=async e=>{
+ e.preventDefault();if(fields.disabled)return;
  const payload=Object.fromEntries(new FormData(form));fields.disabled=true;
  statusBox.textContent='Se verifică accesul…';
  try{
- const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',credentials:'omit',redirect:'error'});
- if(!response.ok)throw Error();
- const result=await response.json();
- if(result.mustChange){document.querySelector('#change').hidden=false;form.elements.newpass.required=true;statusBox.textContent='Alege o parolă personală de minimum 15 caractere și repetă parola temporară.';return}
- if(typeof result.html!=='string'||!result.html)throw Error();
- frame.srcdoc=result.html;document.querySelector('#login').hidden=true;document.querySelector('#app').hidden=false;
- timer=setTimeout(logout,1800000);
- }catch{statusBox.textContent='Conectarea nu a reușit. Verifică datele de acces sau contactează administratorul.'}
- finally{form.elements.password.value='';form.elements.newpass.value='';fields.disabled=false}
+  const result=await api('login',payload);
+  if(result.mustChange){
+   $('#change').hidden=false;form.elements.newpass.required=true;
+   statusBox.textContent='Repetă parola temporară și alege o parolă diferită de minimum 15 caractere și maximum 72 de octeți.';return
+  }
+  if(result.changed){clearView();statusBox.textContent='Parolă schimbată. Conectează-te cu noua parolă.';return}
+  if(!result.token)throw Error();
+  token=result.token;
+  await report();
+  timer=setTimeout(logout,1800000);
+  poll=setInterval(()=>api('check').catch(()=>{if(token)logout()}),60000);
+ }catch{if(token)logout();statusBox.textContent='Conectarea nu a reușit. Verifică datele sau contactează administratorul.'}
+ finally{form.elements.password.value=form.elements.newpass.value='';fields.disabled=false}
 };
-window.addEventListener('pagehide',()=>{frame.removeAttribute('srcdoc');form.reset()});
+$('#upload').onsubmit=async e=>{
+ e.preventDefault();const file=$('#upload input').files[0];
+ if(!file||file.size>8388608||!file.size){$('#info').textContent='Alege un fișier HTML de maximum 8 MB.';return}
+ if(!confirm('Raportul va fi vizibil tuturor tipografilor activi și va înlocui raportul actual. Continui?'))return;
+ try{await api('upload',{html:await file.text()});await report();$('#upload').reset();$('#info').textContent='Raport actualizat.'}
+ catch{$('#info').textContent='Verifică raportul și conexiunea.'}
+};
+$('#team').onsubmit=async e=>{
+ e.preventDefault();const f=e.target, action=e.submitter.value;
+ const username=f.elements.member.value,password=f.elements.temporary.value;
+ try{
+  if(action==='create')await api('create',{username,password});
+  else await api('toggle',{username,enabled:action==='on'});
+  f.reset();$('#info').textContent='Acces actualizat pentru '+username+'.';
+ }catch{$('#info').textContent='Verifică utilizatorul și, pentru un cont nou, parola de minimum 15 caractere (max. 72 de octeți).'}
+ finally{f.elements.temporary.value=''}
+};
+window.addEventListener('hashchange',()=>{if(!token)location.hash='login';else if(location.hash!=='#raport')logout()});
+window.addEventListener('pagehide',clearView);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+location.hash='login';
 </script></body></html>
